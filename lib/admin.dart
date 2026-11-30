@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'ai_noticias.dart';
 import 'app_image.dart';
 import 'main.dart';
 
@@ -377,6 +378,52 @@ class _AdminFormPageState extends State<AdminFormPage> {
 
   bool get _editing => widget.item != null;
 
+  bool _generating = false;
+
+  Future<void> _gerarComIa() async {
+    final c = TextEditingController();
+    final tema = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Gerar notícia com IA'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          minLines: 2,
+          maxLines: 5,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            hintText: 'Descreva o tema e os fatos da notícia',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Gerar')),
+        ],
+      ),
+    );
+    // O controller não é descartado aqui: o diálogo ainda está animando o fechamento.
+    if (tema == null || tema.isEmpty || !mounted) return;
+    setState(() => _generating = true);
+    try {
+      final n = await gerarNoticia(tema);
+      if (!mounted) return;
+      setState(() {
+        _ctrl['titulo']?.text = n.titulo;
+        _ctrl['resumo']?.text = n.resumo;
+        _ctrl['conteudo']?.text = n.conteudo;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Texto gerado. Revise antes de publicar.')),
+      );
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _generating = false);
+    }
+  }
+
   @override
   void dispose() {
     for (final c in _ctrl.values) {
@@ -421,6 +468,20 @@ class _AdminFormPageState extends State<AdminFormPage> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              if (s.collection == 'noticias')
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: OutlinedButton.icon(
+                    onPressed: (_saving || _generating) ? null : _gerarComIa,
+                    icon: _generating
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.auto_awesome),
+                    label: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(_generating ? 'Gerando...' : 'Gerar texto com IA'),
+                    ),
+                  ),
+                ),
               for (final f in s.fields)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 16),
